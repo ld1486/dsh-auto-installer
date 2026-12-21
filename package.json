@@ -21,6 +21,7 @@
   },
   "files": [
     "index.js",
+    "lib/",
     "cordis.patch.yml",
     "locale/en.json",
     "locale/zh.json",

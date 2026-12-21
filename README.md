@@ -79,7 +79,15 @@ dsh plugin --profile desktop add "C:\Users\39348\Documents\111\dsh-auto-installe
 dsh-auto-installer/
 ├── package.json         # bundle manifest（dsh.bundle.patch → cordis.patch.yml）
 ├── cordis.patch.yml     # insert 行（只声明插件条目；默认值在 Config schema 里）
-├── index.js             # 插件主体：监听 tools/result + 安装 + 手动工具
+├── index.js             # 插件入口：监听 tools/result + 注册 dsh_auto_install 工具
+├── lib/
+│   ├── util.js          # 安全读宿主对象/服务的辅助函数
+│   ├── config.js        # Config schema + 常量
+│   ├── catalog.js       # 目录加载与解析（jsDelivr / awesome-dsh-plugin / 本地缓存）
+│   ├── match.js         # 工具名 → 插件召回打分 + 安装目标解析
+│   ├── llm.js           # 多候选时用当前模型挑选
+│   ├── install.js       # 缺工具自动处理 + 安装（审批 + pluginManager.installBundle）
+│   └── notify.js        # 注入 <system-reminder> 通知模型
 ├── locale/en.json       # 显示元数据（英文）
 ├── locale/zh.json       # 显示元数据（中文）
 └── icon.svg             # 图标
