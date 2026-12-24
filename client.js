@@ -71,13 +71,14 @@ window.__ModuleLoader__.load({
       '.dai-foot-ver{opacity:.6;font-variant-numeric:tabular-nums}' +
       '.dai-foot-dot{opacity:.4}' +
       '.dai-foot-ask{opacity:.8;font-weight:400}' +
-      '.dai-foot-btn{display:inline-flex;align-items:center;gap:4px;flex:none;appearance:none;font:inherit;font-size:11px;line-height:1.5;padding:2px 10px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;text-decoration:none;opacity:.75}' +
-      '.dai-foot-btn:hover{opacity:1;background:rgba(127,127,127,.12);text-decoration:none}' +
+      // 用 !important + 更高优先级的选择器压住宿主对 a / button 的链接蓝、下划线和默认按钮底色，保证所有按钮和 issue 按钮一样是灰色描边胶囊
+      '.dai-foot .dai-foot-btn,.dai-foot-collapsed .dai-foot-btn,a.dai-foot-btn:link,a.dai-foot-btn:visited{display:inline-flex;align-items:center;gap:4px;flex:none;appearance:none;-webkit-appearance:none;font:inherit;font-size:11px;font-weight:400;line-height:1.5;height:auto!important;min-height:0!important;min-width:0!important;width:auto!important;margin:0!important;padding:2px 10px!important;border-radius:999px;border:1px solid currentColor!important;background:transparent!important;color:inherit!important;cursor:pointer;text-decoration:none!important;opacity:.75;box-shadow:none!important;letter-spacing:normal}' +
+      '.dai-foot .dai-foot-btn:hover,.dai-foot-collapsed .dai-foot-btn:hover{opacity:1;background:rgba(127,127,127,.12)!important;color:inherit!important;text-decoration:none!important}' +
       '.dai-foot-collapsed{display:flex;flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;line-height:1.6;color:inherit;opacity:.72;margin-top:10px}' +
-      '.dai-foot-collapsed .dai-foot-repo{display:inline-flex;align-items:center;gap:7px;color:inherit;text-decoration:none;opacity:.8}' +
-      '.dai-foot-collapsed .dai-foot-repo:hover{opacity:1;text-decoration:underline}' +
+      '.dai-foot-collapsed .dai-foot-repo{display:inline-flex;align-items:center;gap:7px;color:inherit!important;text-decoration:none!important;opacity:.8}' +
+      '.dai-foot-collapsed .dai-foot-repo:hover{opacity:1;text-decoration:underline!important}' +
       '.dai-foot-collapsed .dai-foot-repo svg{width:14px;height:14px;flex:none;display:block}' +
-      '.dai-foot-collapsed a{color:inherit;text-decoration:none}';
+      '.dai-foot-collapsed a{color:inherit!important;text-decoration:none!important}';
 
     function injectStyle() {
       if (typeof document === 'undefined') return;
@@ -351,6 +352,7 @@ window.__ModuleLoader__.load({
           h('a', linkProps(ISSUES_URL, { className: 'dai-foot-btn' }), issueLabel)
         );
       }
+      // 「我已支持」只是普通按钮：只记状态并收起，不打开任何网页
       var onSupport = function () {
         try { localStorage.setItem(SUPPORT_KEY, '1'); } catch (e) {}
         setSupported(true);
@@ -362,7 +364,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'dai-foot-ask' }, T('starAsk')),
           h('a', linkProps(REPO_URL, { className: 'dai-foot-btn' }), '⭐ ' + T('starBtn')),
           h('span', { className: 'dai-foot-dot' }, '·'),
-          h('a', linkProps(REPO_URL, { className: 'dai-foot-btn', onClick: onSupport }), T('starSupport'))
+          h('button', { type: 'button', className: 'dai-foot-btn', onClick: onSupport }, T('starSupport'))
         ),
         h('div', { className: 'dai-foot-line' },
           h('a', linkProps(ISSUES_URL, { className: 'dai-foot-btn' }), issueLabel)
