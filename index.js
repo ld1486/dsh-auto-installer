@@ -1,8 +1,10 @@
 /**
- * dsh-auto-installer — 模型调用了不存在的工具（UNKNOWN_TOOL）时，自动去开源社区目录
- * （awesome-dsh-plugin / dsh-plugin-catalog）查找提供该工具的 DSH 插件并安装；装完由
- * pluginManager 的 HMR 自动重载（沿 dsh-hmr / dsh-unlag 使用的同一个 hmr 服务），对话不中断。
+ * dsh-auto-installer — 让 AI 能主动从开源社区目录（awesome-dsh-plugin / dsh-plugin-catalog）
+ * 搜索并安装 DSH 插件：暴露 `dsh_auto_install` 工具，接受自然语言需求（query）、工具名
+ * （toolName，兼容旧调用）或精确插件名（plugin）。装完由 pluginManager 的 HMR 自动重载
+ * （沿 dsh-hmr / dsh-unlag 使用的同一个 hmr 服务），对话不中断。
  * 另外暴露 `dsh_auto_reload` 工具，AI 可在改完插件后主动热重载，无需用户按刷新。
+ * 作为兜底，也保留对 `tools/result` 中 UNKNOWN_TOOL 的监听（enabled + autoInstall 时可自动装）。
  *
  * 安全模型：
  *   - `enabled` 默认 false（总开关，须用户在插件设置里打开）。
@@ -20,8 +22,8 @@
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { bool, valueOf, log } from './lib/util.js';
 import { Config } from './lib/config.js';
-import { resolveCandidates, installByName, installEntry, onToolResult } from './lib/install.js';
-import { installSpecOf, summarizeEntry } from './lib/match.js';
+import { resolveCandidates, lookupByName, installByName, onToolResult } from './lib/install.js';
+import { summarizeEntry } from './lib/match.js';
 import { reloadByTool } from './lib/reload.js';
 import { ensureDepsOnPath } from './lib/deps.js';
 
@@ -38,22 +40,25 @@ export function apply(ctx, config) {
       try { onToolResult(ctx, config, exec, result); } catch (e) { log(ctx, 'warn', `listener error: ${e?.message ?? e}`); }
     }), 'dsh-auto-installer: tools/result');
 
-    // 2) 手动触发 / 强制安装工具 + 热重载工具（每个工具独立 try，互不影响）
+    // 2) AI 主动搜索/安装工具 + 热重载工具（每个工具独立 try，互不影响）
     sctx.effect(() => {
       const disposers = [];
       try {
         disposers.push(sctx.tools.register(defineTool({
         name: 'dsh_auto_install',
         description:
-          '搜索开源社区目录并安装提供指定工具的 DSH 插件。' +
-          '当某个工具缺失（UNKNOWN_TOOL）时，用它按工具名自动查找并安装对应插件。' +
-          '可传 plugin 精确指定要安装的插件名/npm 名；install=false 只搜索不安装。' +
-          '安装后会自动补齐插件依赖（npm 依赖由 pnpm 安装；ffmpeg/ffprobe 等系统工具自动下载预编译二进制并加入 PATH，受 installDependencies 开关控制），' +
+          '从开源社区插件目录（awesome-dsh-plugin）搜索并安装 DSH 插件。' +
+          '当用户想安装/添加/找一个插件，或想获得某个当前没有的能力（例如网页搜索、读 PDF、语音转文字、截图、翻译、记忆、主题），或当前工具无法完成任务时，' +
+          '主动调用本工具，不要等 UNKNOWN_TOOL。' +
+          '用法：先只传 query（自然语言描述需求，也可以写工具名或插件名）搜索候选；从候选中选定后，把它的 name 或 npm 作为 plugin 传入即可安装。' +
+          'query 只用于搜索，不会仅凭搜索词自动安装；安装必须用 plugin 明确指定目录里的插件。' +
+          '安装前按会话审批策略请求用户确认；安装后自动补齐插件依赖（npm 依赖由 pnpm 安装；ffmpeg/ffprobe 等系统工具自动下载预编译二进制并加入 PATH，受 installDependencies 开关控制），' +
           '并自动热重载（受 hotReload 开关控制），无需重启 DSH。',
         parameters: {
-          toolName: { type: 'string', required: true, description: '缺失的工具名（例如 web_search、unlag_refresh）' },
-          plugin: { type: 'string', description: '可选：精确指定要安装的插件名或 npm 包名，跳过搜索直接安装' },
-          install: { type: 'boolean', description: '是否执行安装（默认 true；false 只搜索不安装）' },
+          query: { type: 'string', description: '你需要的能力或想找的插件，用自然语言描述即可（如「网页搜索」「读 PDF」「语音转文字」「定时任务」），也可以直接写工具名（如 web_search）或插件名。默认只搜索并返回候选，不安装。' },
+          plugin: { type: 'string', description: '可选：候选列表里的插件名（name）或 npm 包名；提供后会跳过搜索，直接安装该插件（默认安装；传 install=false 则只返回该插件的条目信息）。' },
+          install: { type: 'boolean', description: '可选，仅配合 plugin 使用：传了 plugin 时默认 true（安装该插件）；传 false 只返回该插件的条目信息。只传 query/toolName 时本参数被忽略（只搜索并返回候选，不会安装）。' },
+          toolName: { type: 'string', description: '兼容旧调用：缺失的工具名（例如 web_search、unlag_refresh），等价于 query。' },
         },
         output: {
           schema: { type: 'object', additionalProperties: true },
@@ -94,16 +99,40 @@ async function runTool(ctx, config, args, exec) {
   if (!bool(valueOf(config.enabled), false)) {
     return { status: 'disabled', message: 'dsh-auto-installer 未启用（enabled=false）。请在插件设置里打开。' };
   }
-  if (typeof args.plugin === 'string' && args.plugin) {
-    return await installByName(ctx, config, args.plugin, args.toolName, exec);
+  const query = (typeof args.query === 'string' && args.query.trim())
+    || (typeof args.toolName === 'string' && args.toolName.trim())
+    || '';
+  const plugin = typeof args.plugin === 'string' ? args.plugin.trim() : '';
+  const installOpt = args.install === undefined || args.install === null ? undefined : bool(args.install, false);
+
+  if (plugin) {
+    if (installOpt === false) {
+      const entry = await lookupByName(ctx, config, plugin);
+      if (!entry) return { status: 'not-in-catalog', plugin, message: `"${plugin}" 不在社区目录中，已拒绝安装。` };
+      return { status: 'found', ...(query ? { query } : {}), plugin: entry.name, candidates: [summarizeEntry(entry)] };
+    }
+    return await installByName(ctx, config, plugin, query, exec);
   }
-  const found = await resolveCandidates(ctx, config, args.toolName);
+
+  if (!query) {
+    return { status: 'invalid-args', message: '请提供 query（描述需要的能力、工具名或插件名），或用 plugin 指定要安装的插件。' };
+  }
+
+  const found = await resolveCandidates(ctx, config, query);
   if (found.length === 0) {
-    return { status: 'not-found', toolName: args.toolName, message: `目录里没有匹配 "${args.toolName}" 的插件。` };
+    return {
+      status: 'not-found',
+      query,
+      message: `目录里没有匹配 "${query}" 的插件。可以换更通用的关键词或换一种说法再搜；如果已经知道插件名，可直接用 plugin 指定。`,
+    };
   }
-  if (!bool(args.install, true)) {
-    return { status: 'found', toolName: args.toolName, candidates: found.map(summarizeEntry) };
-  }
-  const r = await installEntry(ctx, config, found[0], args.toolName, exec);
-  return { ...r, plugin: found[0].name, spec: installSpecOf(found[0]) };
+
+  // 只给 query/toolName 时只搜索并返回候选：安装必须用 plugin 明确指定目录里的插件，
+  // 避免 AI 凭一个搜索词就把排序第一的插件（可能不是它想要的那个）装进用户环境。
+  return {
+    status: 'found',
+    query,
+    candidates: found.map(summarizeEntry),
+    hint: '从候选中选出最合适的插件，把它的 name 或 npm 作为 plugin 传入即可安装；仅凭搜索词不会自动安装。',
+  };
 }

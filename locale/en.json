@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Auto Installer",
-    "description": "When the model calls a tool that does not exist, find the plugin that provides it from the community catalog and install it (hot reload, conversation continues)."
+    "description": "Lets the AI proactively search the community catalog and install plugins: describe the capability you need in natural language to get candidates, then install the chosen one with hot reload (the conversation continues). Also falls back to auto-installing when the model calls a tool that does not exist."
   }
 }
