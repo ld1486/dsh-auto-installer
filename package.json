@@ -1,6 +1,6 @@
 {
   "name": "dsh-auto-installer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "让 AI 主动从社区目录搜索并安装 DSH 插件：自然语言描述能力即可召回候选、安装并热重载；模型调用不存在的工具时兜底自动安装",
   "license": "MIT",

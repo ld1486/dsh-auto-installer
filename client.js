@@ -63,7 +63,16 @@ window.__ModuleLoader__.load({
       '.dai-fallback{margin-top:10px;font-size:11.5px;line-height:1.6;opacity:.85}' +
       '.dai-fallback pre{font-size:11px;overflow-x:auto;padding:8px 10px;border-radius:8px;background:rgba(127,127,127,.12);margin:6px 0 0}' +
       '.dai-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.16))}' +
-      '.dai-actions .dai-hint{margin:0;flex:1 1 200px}';
+      '.dai-actions .dai-hint{margin:0;flex:1 1 200px}' +
+      // 卡尾：版本 + Star / 我已支持 / 反馈建议，三个都是外链按钮
+      '.dai-foot{display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-size:12px;line-height:1.6;color:inherit;opacity:.85;margin-top:10px}' +
+      '.dai-foot:hover{opacity:1}' +
+      '.dai-foot-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}' +
+      '.dai-foot-ver{opacity:.6;font-variant-numeric:tabular-nums}' +
+      '.dai-foot-dot{opacity:.4}' +
+      '.dai-foot-ask{opacity:.8;font-weight:400}' +
+      '.dai-foot-btn{display:inline-flex;align-items:center;gap:4px;flex:none;appearance:none;font:inherit;font-size:11px;line-height:1.5;padding:2px 10px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;text-decoration:none;opacity:.75}' +
+      '.dai-foot-btn:hover{opacity:1;background:rgba(127,127,127,.12);text-decoration:none}';
 
     function injectStyle() {
       if (typeof document === 'undefined') return;
@@ -159,6 +168,10 @@ window.__ModuleLoader__.load({
         needAbsLocal: '本地文件夹必须是绝对路径（例如 C:\\plugins 或 /opt/plugins）。',
         badUrl: '自定义目录 URL 需以 http:// 或 https:// 开头。',
         badMax: '最多候选数必须是 1–20 的整数。',
+        starAsk: '觉得好用？',
+        starBtn: '去 GitHub 点个 Star',
+        starIssue: '反馈建议 / 提 issue',
+        starSupport: '我已支持',
       },
       en: {
         title: 'Sources & Security',
@@ -224,6 +237,10 @@ window.__ModuleLoader__.load({
         needAbsLocal: 'The local folder must be an absolute path (e.g. C:\\plugins or /opt/plugins).',
         badUrl: 'The custom catalog URL must start with http:// or https://.',
         badMax: 'Max candidates must be an integer between 1 and 20.',
+        starAsk: 'Finding it useful?',
+        starBtn: 'Star on GitHub',
+        starIssue: 'Feedback / open an issue',
+        starSupport: 'Supported, thanks',
       },
     };
     function T(key) {
@@ -292,6 +309,36 @@ window.__ModuleLoader__.load({
         h('div', null, props.reason),
         h('div', { style: { marginTop: '6px' } }, T('fallbackHint')),
         h('pre', null, h('code', null, FALLBACK_YML))
+      );
+    }
+
+    // ── 卡尾：版本 · 觉得好用？[⭐ 去 GitHub 点个 Star] · [我已支持] / [💬 反馈建议 / 提 issue] ──
+    // 三个都是链接到 GitHub 项目 / issue 页的按钮，点击只打开新标签页，不改任何状态。
+    var REPO_URL = 'https://github.com/ld1486/dsh-auto-installer';
+    var ISSUES_URL = REPO_URL + '/issues/new';
+    // 与 package.json 的 version 保持一致
+    var VERSION = '0.3.0';
+
+    function StarFooter() {
+      React.useEffect(function () { injectStyle(); }, []);
+      var linkProps = function (href, extra) {
+        var p = { href: href, target: '_blank', rel: 'noopener noreferrer' };
+        for (var k in extra) p[k] = extra[k];
+        return p;
+      };
+      var issueLabel = '💬 ' + T('starIssue');
+      return h('div', { className: 'dai-foot' },
+        h('div', { className: 'dai-foot-line' },
+          h('span', { className: 'dai-foot-ver' }, 'v' + VERSION),
+          h('span', { className: 'dai-foot-dot' }, '·'),
+          h('span', { className: 'dai-foot-ask' }, T('starAsk')),
+          h('a', linkProps(REPO_URL, { className: 'dai-foot-btn' }), '⭐ ' + T('starBtn')),
+          h('span', { className: 'dai-foot-dot' }, '·'),
+          h('a', linkProps(REPO_URL, { className: 'dai-foot-btn' }), T('starSupport'))
+        ),
+        h('div', { className: 'dai-foot-line' },
+          h('a', linkProps(ISSUES_URL, { className: 'dai-foot-btn' }), issueLabel)
+        )
       );
     }
 
@@ -622,7 +669,7 @@ window.__ModuleLoader__.load({
         );
       }
 
-      return h('div', { className: 'dai-card' }, header, body);
+      return h('div', { className: 'dai-card' }, header, body, h(StarFooter, { key: 'star-foot' }));
     }
 
     // ── 模块导出 ────────────────────────────────────────────────────────────────
